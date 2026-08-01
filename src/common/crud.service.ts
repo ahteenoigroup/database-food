@@ -1,0 +1,80 @@
+import { DatabaseService } from '../database/database.service';
+import { requireRow, throwDatabaseError } from './http-error';
+
+export class CrudService {
+  constructor(
+    protected readonly db: DatabaseService,
+    private readonly table: string,
+    private readonly idColumn: string,
+  ) {}
+
+  async list(where = '', values: unknown[] = [], order = this.idColumn) {
+    return (
+      await this.db.query(
+        `SELECT * FROM ${this.table} ${where} ORDER BY ${order}`,
+        values,
+      )
+    ).rows;
+  }
+  async find(id: string) {
+    return requireRow(
+      (
+        await this.db.query(
+          `SELECT * FROM ${this.table} WHERE ${this.idColumn} = $1`,
+          [id],
+        )
+      ).rows[0],
+      this.table,
+    );
+  }
+  async create<T extends object>(data: T) {
+    const record = data as Record<string, unknown>;
+    const keys = Object.keys(record);
+    const placeholders = keys.map((_, i) => `$${i + 1}`);
+    try {
+      return (
+        await this.db.query(
+          `INSERT INTO ${this.table} (${keys.join(',')}) VALUES (${placeholders.join(',')}) RETURNING *`,
+          Object.values(record),
+        )
+      ).rows[0];
+    } catch (error) {
+      throwDatabaseError(error);
+    }
+  }
+  async update<T extends object>(id: string, data: T) {
+    const record = data as Record<string, unknown>;
+    const keys = Object.keys(record);
+    if (!keys.length) return this.find(id);
+    const set = keys.map((key, i) => `${key} = $${i + 2}`).join(',');
+    try {
+      return requireRow(
+        (
+          await this.db.query(
+            `UPDATE ${this.table} SET ${set} WHERE ${this.idColumn} = $1 RETURNING *`,
+            [id, ...Object.values(record)],
+          )
+        ).rows[0],
+        this.table,
+      );
+    } catch (error) {
+      throwDatabaseError(error);
+    }
+  }
+  async remove(id: string) {
+    try {
+      requireRow(
+        (
+          await this.db.query(
+            `DELETE FROM ${this.table} WHERE ${this.idColumn} = $1 RETURNING ${this.idColumn}`,
+            [id],
+          )
+        ).rows[0],
+        this.table,
+      );
+      return { deleted: true };
+    } catch (error) {
+      throwDatabaseError(error);
+    }
+  }
+}
