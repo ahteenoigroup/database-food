@@ -11,6 +11,10 @@ export function throwDatabaseError(error: unknown): never {
     throw new BadRequestException(e.detail ?? 'ข้อมูลอ้างอิงไม่ถูกต้อง');
   if (e.code === '23514' || e.code === '22P02')
     throw new BadRequestException(e.detail ?? e.message);
+  if (e.code === '22001')
+    throw new BadRequestException(
+      'ข้อมูลยาวเกินกว่าขนาดคอลัมน์ กรุณาตรวจสอบความยาวของ ID และข้อความ',
+    );
   throw error;
 }
 

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -9,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   CreateOrderDto,
+  UpdateOrderRiderDto,
   UpdateOrderStatusDto,
   UpdatePaymentDto,
 } from './orders.dto';
@@ -40,5 +42,17 @@ export class OrdersController {
     @Body() dto: UpdatePaymentDto,
   ) {
     return this.service.updatePayment(id, dto);
+  }
+
+  @Patch(':id/rider') rider(
+    @Param('id') id: string,
+    @Body() dto: UpdateOrderRiderDto,
+  ) {
+    return this.service.updateRider(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.service.remove(id);
   }
 }

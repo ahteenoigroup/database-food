@@ -4,6 +4,7 @@ import { DatabaseService } from '../database/database.service';
 import { requireRow, throwDatabaseError } from '../common/http-error';
 import {
   CreateOrderDto,
+  UpdateOrderRiderDto,
   UpdateOrderStatusDto,
   UpdatePaymentDto,
 } from './orders.dto';
@@ -263,6 +264,85 @@ export class OrdersService {
         [orderId, dto.status],
       );
       return payment;
+    } catch (error) {
+      throwDatabaseError(error);
+    }
+  }
+
+  async updateRider(orderId: string, dto: UpdateOrderRiderDto) {
+    try {
+      await this.db.transaction(async (client) => {
+        const current = requireRow(
+          (
+            await client.query(
+              'SELECT rider_id, order_status FROM orders WHERE order_id=$1 FOR UPDATE',
+              [orderId],
+            )
+          ).rows[0] as { rider_id: string | null; order_status: string } | undefined,
+          'order',
+        );
+        if (['delivered', 'cancelled'].includes(current.order_status)) {
+          throw new BadRequestException('ไม่สามารถเปลี่ยนไรเดอร์ของออเดอร์ที่สิ้นสุดแล้ว');
+        }
+
+        const riderId = dto.rider_id || null;
+        if (riderId) {
+          const rider = requireRow(
+            (
+              await client.query(
+                'SELECT rider_id, status FROM riders WHERE rider_id=$1 FOR UPDATE',
+                [riderId],
+              )
+            ).rows[0] as { rider_id: string; status: string } | undefined,
+            'rider',
+          );
+          if (rider.status === 'offline') {
+            throw new BadRequestException('ไรเดอร์ออฟไลน์ ไม่สามารถมอบหมายงานได้');
+          }
+        }
+
+        await client.query('UPDATE orders SET rider_id=$2 WHERE order_id=$1', [
+          orderId,
+          riderId,
+        ]);
+        if (riderId) {
+          await client.query(
+            "UPDATE riders SET status='assigned' WHERE rider_id=$1",
+            [riderId],
+          );
+        }
+        if (current.rider_id && current.rider_id !== riderId) {
+          await client.query(
+            `UPDATE riders SET status=CASE WHEN EXISTS (
+              SELECT 1 FROM orders
+              WHERE rider_id=$1 AND order_status NOT IN ('delivered','cancelled')
+            ) THEN 'assigned' ELSE 'available' END WHERE rider_id=$1`,
+            [current.rider_id],
+          );
+        }
+      });
+      return this.find(orderId);
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throwDatabaseError(error);
+    }
+  }
+
+  async remove(orderId: string) {
+    try {
+      return await this.db.transaction(async (client) => {
+        await client.query('DELETE FROM payments WHERE order_id=$1', [orderId]);
+        const order = requireRow(
+          (
+            await client.query(
+              'DELETE FROM orders WHERE order_id=$1 RETURNING order_id, order_number',
+              [orderId],
+            )
+          ).rows[0],
+          'order',
+        );
+        return { ...order, deleted: true };
+      });
     } catch (error) {
       throwDatabaseError(error);
     }

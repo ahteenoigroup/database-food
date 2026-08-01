@@ -3,11 +3,12 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Max,
   Min,
 } from 'class-validator';
 export class CreateRiderDto {
-  @IsString() rider_id: string;
+  @IsString() @MaxLength(16) rider_id: string;
   @IsString() full_name: string;
   @IsString() phone: string;
   @IsOptional() @IsString() vehicle_type?: string;

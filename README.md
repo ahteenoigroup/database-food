@@ -35,6 +35,8 @@ Base URL คือ `http://localhost:3000/api` ระบบจะเปิด CO
 | GET | `/api/orders/:id` | ออเดอร์พร้อม items, payment และ history |
 | PATCH | `/api/orders/:id/status` | เปลี่ยนสถานะและบันทึก history |
 | PATCH | `/api/orders/:id/payment` | เปลี่ยนสถานะการชำระเงิน |
+| PATCH | `/api/orders/:id/rider` | มอบหมายหรือยกเลิกไรเดอร์ (`rider_id`) |
+| DELETE | `/api/orders/:id` | ลบออเดอร์ถาวร รวม payment, items, options และ history |
 
 ## ตัวอย่างสร้างออเดอร์
 

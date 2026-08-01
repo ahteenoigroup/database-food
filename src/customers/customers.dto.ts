@@ -4,27 +4,28 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Max,
   Min,
 } from 'class-validator';
 export class CreateCustomerDto {
-  @IsString() customer_id: string;
-  @IsString() full_name: string;
-  @IsString() phone: string;
-  @IsOptional() @IsEmail() email?: string;
+  @IsOptional() @IsString() customer_id?: string;
+  @IsString() @MaxLength(150) full_name: string;
+  @IsString() @MaxLength(20) phone: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() password_hash?: string;
   @IsOptional() @IsBoolean() is_active?: boolean;
 }
 export class UpdateCustomerDto {
-  @IsOptional() @IsString() full_name?: string;
-  @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsEmail() email?: string;
+  @IsOptional() @IsString() @MaxLength(150) full_name?: string;
+  @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() password_hash?: string;
   @IsOptional() @IsBoolean() is_active?: boolean;
 }
 export class CreateAddressDto {
-  @IsString() address_id: string;
-  @IsString() customer_id: string;
+  @IsString() @MaxLength(16) address_id: string;
+  @IsString() @MaxLength(16) customer_id: string;
   @IsOptional() @IsString() label?: string;
   @IsString() recipient_name: string;
   @IsString() phone: string;

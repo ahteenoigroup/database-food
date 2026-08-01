@@ -3,12 +3,13 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Max,
   Min,
 } from 'class-validator';
 
 export class CreateCategoryDto {
-  @IsString() category_id: string;
+  @IsString() @MaxLength(16) category_id: string;
   @IsString() name_th: string;
   @IsString() slug: string;
   @IsOptional() @IsString() icon?: string;
@@ -21,8 +22,8 @@ export class UpdateCategoryDto {
   @IsOptional() @IsBoolean() is_active?: boolean;
 }
 export class CreateRestaurantDto {
-  @IsString() restaurant_id: string;
-  @IsString() category_id: string;
+  @IsString() @MaxLength(16) restaurant_id: string;
+  @IsString() @MaxLength(16) category_id: string;
   @IsString() name: string;
   @IsOptional() @IsNumber() @Min(0) @Max(5) rating?: number;
   @IsOptional() @IsString() image_url?: string;
@@ -33,7 +34,7 @@ export class CreateRestaurantDto {
   @IsOptional() @IsBoolean() is_active?: boolean;
 }
 export class UpdateRestaurantDto {
-  @IsOptional() @IsString() category_id?: string;
+  @IsOptional() @IsString() @MaxLength(16) category_id?: string;
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(5) rating?: number;
   @IsOptional() @IsString() image_url?: string;
@@ -44,8 +45,8 @@ export class UpdateRestaurantDto {
   @IsOptional() @IsBoolean() is_active?: boolean;
 }
 export class CreateMenuItemDto {
-  @IsString() menu_item_id: string;
-  @IsString() restaurant_id: string;
+  @IsString() @MaxLength(16) menu_item_id: string;
+  @IsString() @MaxLength(16) restaurant_id: string;
   @IsString() name: string;
   @IsString() category: string;
   @IsNumber() @Min(0) base_price: number;
@@ -55,7 +56,7 @@ export class CreateMenuItemDto {
   @IsOptional() @IsBoolean() is_available?: boolean;
 }
 export class UpdateMenuItemDto {
-  @IsOptional() @IsString() restaurant_id?: string;
+  @IsOptional() @IsString() @MaxLength(16) restaurant_id?: string;
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() category?: string;
   @IsOptional() @IsNumber() @Min(0) base_price?: number;

@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { CrudService } from '../common/crud.service';
 import { DatabaseService } from '../database/database.service';
 import {
@@ -32,7 +33,11 @@ export class CustomersController {
     return this.customers.find(id);
   }
   @Post('customers') create(@Body() dto: CreateCustomerDto) {
-    return this.customers.create(dto);
+    const { customer_id: _ignoredCustomerId, ...customer } = dto;
+    return this.customers.create({
+      ...customer,
+      customer_id: `CUS${randomBytes(6).toString('hex')}`,
+    });
   }
   @Patch('customers/:id') update(
     @Param('id') id: string,
