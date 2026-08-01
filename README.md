@@ -5,7 +5,7 @@ NestJS REST API อ้างอิง schema PostgreSQL/Supabase ใน `supa.sq
 ## เริ่มใช้งาน
 
 1. รัน `supa.sql` ใน Supabase SQL Editor
-2. คัดลอก `.env.example` เป็น `.env` แล้วใส่ Connection string จาก Supabase (แนะนำ Transaction pooler)
+2. คัดลอก `.env.example` เป็น `.env` แล้วแทน `YOUR_PERCENT_ENCODED_PASSWORD` ด้วยรหัสผ่านฐานข้อมูล หากรหัสผ่านมีอักขระพิเศษต้อง percent-encode ก่อน
 3. รันคำสั่ง:
 
 ```bash
