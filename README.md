@@ -15,6 +15,17 @@ npm run start:dev
 
 Base URL คือ `http://localhost:3000/api` ระบบจะเปิด CORS และตรวจ request body อัตโนมัติ
 
+## Authentication และ Security
+
+- สร้างลูกค้าด้วย `POST /api/customers` โดยส่ง `password` อย่างน้อย 8 ตัวอักษร ระบบจะ hash ด้วย scrypt และไม่ส่ง hash กลับ
+- Login ด้วย `POST /api/auth/user/login` โดยส่ง `phone` และ `password`
+- ส่ง token ผ่าน header `Authorization: Bearer <access_token>`
+- Endpoint จัดการ catalog, rider, payment, status และการลบ order ต้องใช้ admin token
+- ผู้ใช้ทั่วไปอ่านและแก้ไขได้เฉพาะ customer, address และ order ของตนเอง
+- ลูกค้าเดิมที่ยังไม่มี password ต้องให้ admin ตั้งครั้งแรกผ่าน `PATCH /api/customers/:id/password`
+- ตั้ง `ADMIN_KEY`, `AUTH_SECRET` และ `CORS_ORIGINS` ใน `.env`; ห้ามใช้ค่าตัวอย่างใน production
+- List API คืนไม่เกิน 50 รายการโดยปริยาย และ orders รองรับ `limit` (สูงสุด 100) กับ `offset`
+
 ## Endpoints
 
 | Method | Path | รายละเอียด |

@@ -1,4 +1,4 @@
-import { IsString, Matches, MinLength } from 'class-validator';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class UserLoginDto {
   @IsString()
@@ -6,6 +6,7 @@ export class UserLoginDto {
     message: 'phone must contain 9-15 digits and may start with +',
   })
   phone: string;
+  @IsString() @MinLength(8) @MaxLength(128) password: string;
 }
 
 export class AdminLoginDto {

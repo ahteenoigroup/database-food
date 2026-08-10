@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { CatalogService } from './catalog.service';
+import { Public, Roles } from '../auth/auth.decorators';
 import {
   CreateCategoryDto,
   CreateMenuItemDto,
@@ -21,26 +22,35 @@ import {
 @Controller()
 export class CatalogController {
   constructor(private readonly service: CatalogService) {}
-  @Get('categories') categories() {
+  @Public()
+  @Get('categories')
+  categories() {
     return this.service.categories.list('', [], 'created_at');
   }
-  @Get('categories/:id') category(@Param('id') id: string) {
+  @Public()
+  @Get('categories/:id')
+  category(@Param('id') id: string) {
     return this.service.categories.find(id);
   }
-  @Post('categories') createCategory(@Body() dto: CreateCategoryDto) {
+  @Roles('admin')
+  @Post('categories')
+  createCategory(@Body() dto: CreateCategoryDto) {
     return this.service.categories.create(dto);
   }
-  @Patch('categories/:id') updateCategory(
-    @Param('id') id: string,
-    @Body() dto: UpdateCategoryDto,
-  ) {
+  @Roles('admin')
+  @Patch('categories/:id')
+  updateCategory(@Param('id') id: string, @Body() dto: UpdateCategoryDto) {
     return this.service.categories.update(id, dto);
   }
-  @Delete('categories/:id') deleteCategory(@Param('id') id: string) {
+  @Roles('admin')
+  @Delete('categories/:id')
+  deleteCategory(@Param('id') id: string) {
     return this.service.categories.remove(id);
   }
 
-  @Get('restaurants') restaurants(
+  @Public()
+  @Get('restaurants')
+  restaurants(
     @Query('category_id') category?: string,
     @Query('popular') popular?: string,
   ) {
@@ -60,23 +70,30 @@ export class CatalogController {
       'name',
     );
   }
-  @Get('restaurants/:id') restaurant(@Param('id') id: string) {
+  @Public()
+  @Get('restaurants/:id')
+  restaurant(@Param('id') id: string) {
     return this.service.restaurantDetail(id);
   }
-  @Post('restaurants') createRestaurant(@Body() dto: CreateRestaurantDto) {
+  @Roles('admin')
+  @Post('restaurants')
+  createRestaurant(@Body() dto: CreateRestaurantDto) {
     return this.service.restaurants.create(dto);
   }
-  @Patch('restaurants/:id') updateRestaurant(
-    @Param('id') id: string,
-    @Body() dto: UpdateRestaurantDto,
-  ) {
+  @Roles('admin')
+  @Patch('restaurants/:id')
+  updateRestaurant(@Param('id') id: string, @Body() dto: UpdateRestaurantDto) {
     return this.service.restaurants.update(id, dto);
   }
-  @Delete('restaurants/:id') deleteRestaurant(@Param('id') id: string) {
+  @Roles('admin')
+  @Delete('restaurants/:id')
+  deleteRestaurant(@Param('id') id: string) {
     return this.service.restaurants.remove(id);
   }
 
-  @Get('menu-items') menuItems(
+  @Public()
+  @Get('menu-items')
+  menuItems(
     @Query('restaurant_id') restaurant?: string,
     @Query('category') category?: string,
   ) {
@@ -96,19 +113,24 @@ export class CatalogController {
       'name',
     );
   }
-  @Get('menu-items/:id') menuItem(@Param('id') id: string) {
+  @Public()
+  @Get('menu-items/:id')
+  menuItem(@Param('id') id: string) {
     return this.service.menuDetail(id);
   }
-  @Post('menu-items') createMenu(@Body() dto: CreateMenuItemDto) {
+  @Roles('admin')
+  @Post('menu-items')
+  createMenu(@Body() dto: CreateMenuItemDto) {
     return this.service.menuItems.create(dto);
   }
-  @Patch('menu-items/:id') updateMenu(
-    @Param('id') id: string,
-    @Body() dto: UpdateMenuItemDto,
-  ) {
+  @Roles('admin')
+  @Patch('menu-items/:id')
+  updateMenu(@Param('id') id: string, @Body() dto: UpdateMenuItemDto) {
     return this.service.menuItems.update(id, dto);
   }
-  @Delete('menu-items/:id') deleteMenu(@Param('id') id: string) {
+  @Roles('admin')
+  @Delete('menu-items/:id')
+  deleteMenu(@Param('id') id: string) {
     return this.service.menuItems.remove(id);
   }
 }

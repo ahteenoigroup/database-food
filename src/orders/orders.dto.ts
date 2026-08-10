@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 class OrderItemDto {
   @IsString() @MaxLength(16) menu_item_id: string;
@@ -47,6 +48,7 @@ export class UpdatePaymentDto {
 
 export class UpdateOrderRiderDto {
   @IsOptional()
+  @ValidateIf((_, value) => value !== null)
   @IsString()
   @MaxLength(16)
   rider_id?: string | null;

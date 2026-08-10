@@ -5,16 +5,13 @@ import {
 } from '@nestjs/common';
 
 export function throwDatabaseError(error: unknown): never {
-  const e = error as { code?: string; detail?: string; message?: string };
-  if (e.code === '23505') throw new ConflictException(e.detail ?? 'ข้อมูลซ้ำ');
+  const e = error as { code?: string };
+  if (e.code === '23505') throw new ConflictException('Duplicate data');
   if (e.code === '23503')
-    throw new BadRequestException(e.detail ?? 'ข้อมูลอ้างอิงไม่ถูกต้อง');
+    throw new BadRequestException('Invalid referenced data');
   if (e.code === '23514' || e.code === '22P02')
-    throw new BadRequestException(e.detail ?? e.message);
-  if (e.code === '22001')
-    throw new BadRequestException(
-      'ข้อมูลยาวเกินกว่าขนาดคอลัมน์ กรุณาตรวจสอบความยาวของ ID และข้อความ',
-    );
+    throw new BadRequestException('Data violates a database constraint');
+  if (e.code === '22001') throw new BadRequestException('Data is too long');
   throw error;
 }
 

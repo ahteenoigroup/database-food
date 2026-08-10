@@ -8,23 +8,34 @@ export class CrudService {
     private readonly idColumn: string,
   ) {}
 
-  async list(where = '', values: unknown[] = [], order = this.idColumn) {
-    return (
+  async list(
+    where = '',
+    values: unknown[] = [],
+    order = this.idColumn,
+    limit = 50,
+    offset = 0,
+  ) {
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const safeOffset = Math.max(offset, 0);
+    const rows = (
       await this.db.query(
-        `SELECT * FROM ${this.table} ${where} ORDER BY ${order}`,
-        values,
+        `SELECT * FROM ${this.table} ${where} ORDER BY ${order} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, safeLimit, safeOffset],
       )
     ).rows;
+    return rows.map((row) => this.sanitize(row));
   }
   async find(id: string) {
-    return requireRow(
-      (
-        await this.db.query(
-          `SELECT * FROM ${this.table} WHERE ${this.idColumn} = $1`,
-          [id],
-        )
-      ).rows[0],
-      this.table,
+    return this.sanitize(
+      requireRow(
+        (
+          await this.db.query(
+            `SELECT * FROM ${this.table} WHERE ${this.idColumn} = $1`,
+            [id],
+          )
+        ).rows[0],
+        this.table,
+      ),
     );
   }
   async create<T extends object>(data: T) {
@@ -32,12 +43,14 @@ export class CrudService {
     const keys = Object.keys(record);
     const placeholders = keys.map((_, i) => `$${i + 1}`);
     try {
-      return (
-        await this.db.query(
-          `INSERT INTO ${this.table} (${keys.join(',')}) VALUES (${placeholders.join(',')}) RETURNING *`,
-          Object.values(record),
-        )
-      ).rows[0];
+      return this.sanitize(
+        (
+          await this.db.query(
+            `INSERT INTO ${this.table} (${keys.join(',')}) VALUES (${placeholders.join(',')}) RETURNING *`,
+            Object.values(record),
+          )
+        ).rows[0],
+      );
     } catch (error) {
       throwDatabaseError(error);
     }
@@ -48,14 +61,16 @@ export class CrudService {
     if (!keys.length) return this.find(id);
     const set = keys.map((key, i) => `${key} = $${i + 2}`).join(',');
     try {
-      return requireRow(
-        (
-          await this.db.query(
-            `UPDATE ${this.table} SET ${set} WHERE ${this.idColumn} = $1 RETURNING *`,
-            [id, ...Object.values(record)],
-          )
-        ).rows[0],
-        this.table,
+      return this.sanitize(
+        requireRow(
+          (
+            await this.db.query(
+              `UPDATE ${this.table} SET ${set} WHERE ${this.idColumn} = $1 RETURNING *`,
+              [id, ...Object.values(record)],
+            )
+          ).rows[0],
+          this.table,
+        ),
       );
     } catch (error) {
       throwDatabaseError(error);
@@ -76,5 +91,12 @@ export class CrudService {
     } catch (error) {
       throwDatabaseError(error);
     }
+  }
+
+  private sanitize<T>(row: T): T {
+    if (!row || typeof row !== 'object') return row;
+    const safe = { ...(row as Record<string, unknown>) };
+    delete safe.password_hash;
+    return safe as T;
   }
 }

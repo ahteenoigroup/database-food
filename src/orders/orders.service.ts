@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import type { QueryResultRow } from 'pg';
 import { requireRow, throwDatabaseError } from '../common/http-error';
 import {
   CreateOrderDto,
@@ -33,11 +34,38 @@ interface RequiredGroupRow {
   title: string;
   min_select: number;
 }
+export interface PaymentRow extends QueryResultRow {
+  payment_id: string;
+  order_id: string;
+  status: string;
+}
+interface DeletedOrderRow extends QueryResultRow {
+  order_id: string;
+  order_number: string;
+}
+type OrderStatus =
+  'received' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
+const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  received: ['preparing', 'cancelled'],
+  preparing: ['delivering', 'cancelled'],
+  delivering: ['delivered', 'cancelled'],
+  delivered: [],
+  cancelled: [],
+};
+const toCents = (value: string | number) => Math.round(Number(value) * 100);
 
 @Injectable()
 export class OrdersService {
   constructor(private readonly db: DatabaseService) {}
-  async list(customer?: string, restaurant?: string, status?: string) {
+  async list(
+    customer?: string,
+    restaurant?: string,
+    status?: string,
+    limit = 50,
+    offset = 0,
+  ) {
+    limit = Number.isInteger(limit) ? limit : 50;
+    offset = Number.isInteger(offset) ? offset : 0;
     const clauses: string[] = [];
     const values: unknown[] = [];
     for (const [column, value] of [
@@ -52,8 +80,8 @@ export class OrdersService {
     }
     return (
       await this.db.query(
-        `SELECT * FROM orders ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ordered_at DESC`,
-        values,
+        `SELECT * FROM orders ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ordered_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, Math.min(Math.max(limit, 1), 100), Math.max(offset, 0)],
       )
     ).rows;
   }
@@ -63,32 +91,28 @@ export class OrdersService {
         .rows[0],
       'order',
     );
-    const items = (
-      await this.db.query(
+    const [itemsResult, paymentResult, historyResult] = await Promise.all([
+      this.db.query(
         `SELECT i.*, COALESCE(json_agg(o) FILTER (WHERE o.order_item_option_id IS NOT NULL), '[]') options FROM order_items i LEFT JOIN order_item_options o ON o.order_item_id=i.order_item_id WHERE i.order_id=$1 GROUP BY i.order_item_id`,
         [orderId],
-      )
-    ).rows;
-    const payment =
-      (
-        await this.db.query('SELECT * FROM payments WHERE order_id=$1', [
-          orderId,
-        ])
-      ).rows[0] ?? null;
-    const history = (
-      await this.db.query(
+      ),
+      this.db.query('SELECT * FROM payments WHERE order_id=$1', [orderId]),
+      this.db.query(
         'SELECT * FROM order_status_history WHERE order_id=$1 ORDER BY created_at',
         [orderId],
-      )
-    ).rows;
-    return { ...order, items, payment, status_history: history };
+      ),
+    ]);
+    return {
+      ...order,
+      items: itemsResult.rows,
+      payment: paymentResult.rows[0] ?? null,
+      status_history: historyResult.rows,
+    };
   }
   async create(dto: CreateOrderDto) {
     try {
       const orderId = id('ORD', 20);
-      const orderNumber = `FD-${Date.now()}-${Math.floor(Math.random() * 1000)
-        .toString()
-        .padStart(3, '0')}`;
+      const orderNumber = `FD-${randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`;
       await this.db.transaction(async (client) => {
         const address = (
           await client.query<AddressRow>(
@@ -98,7 +122,7 @@ export class OrdersService {
         ).rows[0];
         if (!address || address.customer_id !== dto.customer_id)
           throw new BadRequestException('ที่อยู่ไม่ใช่ของลูกค้ารายนี้');
-        let subtotal = 0;
+        let subtotalCents = 0;
         const prepared: Array<{
           source: CreateOrderDto['items'][number];
           menu: MenuRow;
@@ -147,17 +171,21 @@ export class OrdersService {
           for (const group of required)
             if ((counts.get(group.group_id) ?? 0) < group.min_select)
               throw new BadRequestException(`กรุณาเลือก ${group.title}`);
-          const unit =
-            Number(menu.base_price) +
-            options.reduce((sum, o) => sum + Number(o.extra_price), 0);
-          subtotal += unit * item.quantity;
+          const unitCents =
+            toCents(menu.base_price) +
+            options.reduce((sum, o) => sum + toCents(o.extra_price), 0);
+          const unit = unitCents / 100;
+          subtotalCents += unitCents * item.quantity;
           prepared.push({ source: item, menu, options, unit });
         }
-        const deliveryFee = dto.delivery_fee ?? 0;
-        const discount = dto.discount ?? 0;
-        if (discount > subtotal + deliveryFee)
+        const deliveryFeeCents = toCents(dto.delivery_fee ?? 0);
+        const discountCents = toCents(dto.discount ?? 0);
+        if (discountCents > subtotalCents + deliveryFeeCents)
           throw new BadRequestException('ส่วนลดมากกว่ายอดรวม');
-        const total = subtotal + deliveryFee - discount;
+        const subtotal = subtotalCents / 100;
+        const deliveryFee = deliveryFeeCents / 100;
+        const discount = discountCents / 100;
+        const total = (subtotalCents + deliveryFeeCents - discountCents) / 100;
         await client.query(
           `INSERT INTO orders (order_id,order_number,customer_id,restaurant_id,address_id,rider_id,subtotal,delivery_fee,discount,total,payment_method,note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
@@ -221,6 +249,27 @@ export class OrdersService {
   async updateStatus(orderId: string, dto: UpdateOrderStatusDto) {
     try {
       await this.db.transaction(async (client) => {
+        const current = requireRow(
+          (
+            await client.query<{
+              order_status: OrderStatus;
+              rider_id: string | null;
+            }>(
+              'SELECT order_status, rider_id FROM orders WHERE order_id=$1 FOR UPDATE',
+              [orderId],
+            )
+          ).rows[0],
+          'order',
+        );
+        if (
+          !ALLOWED_TRANSITIONS[current.order_status].includes(
+            dto.status as OrderStatus,
+          )
+        ) {
+          throw new BadRequestException(
+            `Cannot change order from ${current.order_status} to ${dto.status}`,
+          );
+        }
         requireRow(
           (
             await client.query(
@@ -241,6 +290,18 @@ export class OrdersService {
             dto.note ?? null,
           ],
         );
+        if (
+          current.rider_id &&
+          ['delivered', 'cancelled'].includes(dto.status)
+        ) {
+          await client.query(
+            `UPDATE riders SET status=CASE WHEN EXISTS (
+              SELECT 1 FROM orders WHERE rider_id=$1 AND order_id<>$2
+                AND order_status NOT IN ('delivered','cancelled')
+            ) THEN 'assigned' ELSE 'available' END WHERE rider_id=$1`,
+            [current.rider_id, orderId],
+          );
+        }
       });
       return this.find(orderId);
     } catch (error) {
@@ -250,20 +311,22 @@ export class OrdersService {
   async updatePayment(orderId: string, dto: UpdatePaymentDto) {
     try {
       const paidAt = dto.status === 'paid' ? new Date() : null;
-      const payment = requireRow(
-        (
-          await this.db.query(
-            'UPDATE payments SET status=$2,transaction_ref=COALESCE($3,transaction_ref),paid_at=$4 WHERE order_id=$1 RETURNING *',
-            [orderId, dto.status, dto.transaction_ref ?? null, paidAt],
-          )
-        ).rows[0],
-        'payment',
-      );
-      await this.db.query(
-        'UPDATE orders SET payment_status=$2 WHERE order_id=$1',
-        [orderId, dto.status],
-      );
-      return payment;
+      return await this.db.transaction(async (client) => {
+        const payment = requireRow(
+          (
+            await client.query<PaymentRow>(
+              'UPDATE payments SET status=$2,transaction_ref=COALESCE($3,transaction_ref),paid_at=$4 WHERE order_id=$1 RETURNING *',
+              [orderId, dto.status, dto.transaction_ref ?? null, paidAt],
+            )
+          ).rows[0],
+          'payment',
+        );
+        await client.query(
+          'UPDATE orders SET payment_status=$2 WHERE order_id=$1',
+          [orderId, dto.status],
+        );
+        return payment;
+      });
     } catch (error) {
       throwDatabaseError(error);
     }
@@ -278,11 +341,14 @@ export class OrdersService {
               'SELECT rider_id, order_status FROM orders WHERE order_id=$1 FOR UPDATE',
               [orderId],
             )
-          ).rows[0] as { rider_id: string | null; order_status: string } | undefined,
+          ).rows[0] as
+            { rider_id: string | null; order_status: string } | undefined,
           'order',
         );
         if (['delivered', 'cancelled'].includes(current.order_status)) {
-          throw new BadRequestException('ไม่สามารถเปลี่ยนไรเดอร์ของออเดอร์ที่สิ้นสุดแล้ว');
+          throw new BadRequestException(
+            'ไม่สามารถเปลี่ยนไรเดอร์ของออเดอร์ที่สิ้นสุดแล้ว',
+          );
         }
 
         const riderId = dto.rider_id || null;
@@ -296,8 +362,10 @@ export class OrdersService {
             ).rows[0] as { rider_id: string; status: string } | undefined,
             'rider',
           );
-          if (rider.status === 'offline') {
-            throw new BadRequestException('ไรเดอร์ออฟไลน์ ไม่สามารถมอบหมายงานได้');
+          if (rider.status !== 'available' && riderId !== current.rider_id) {
+            throw new BadRequestException(
+              'ไรเดอร์ออฟไลน์ ไม่สามารถมอบหมายงานได้',
+            );
           }
         }
 
@@ -334,7 +402,7 @@ export class OrdersService {
         await client.query('DELETE FROM payments WHERE order_id=$1', [orderId]);
         const order = requireRow(
           (
-            await client.query(
+            await client.query<DeletedOrderRow>(
               'DELETE FROM orders WHERE order_id=$1 RETURNING order_id, order_number',
               [orderId],
             )

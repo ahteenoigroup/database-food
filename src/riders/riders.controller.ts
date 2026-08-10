@@ -11,6 +11,8 @@ import {
 import { CrudService } from '../common/crud.service';
 import { DatabaseService } from '../database/database.service';
 import { CreateRiderDto, UpdateRiderDto } from './riders.dto';
+import { Roles } from '../auth/auth.decorators';
+@Roles('admin')
 @Controller('riders')
 export class RidersController {
   private readonly crud: CrudService;

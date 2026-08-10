@@ -1,11 +1,27 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import {
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+  createHmac,
+  randomBytes,
+  scrypt as scryptCallback,
+  timingSafeEqual,
+} from 'node:crypto';
+import { promisify } from 'node:util';
 import { DatabaseService } from '../database/database.service';
 
-type Role = 'user' | 'admin';
+export type Role = 'user' | 'admin';
+const scrypt = promisify(scryptCallback);
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  const hash = (await scrypt(password, salt, 64)) as Buffer;
+  return `scrypt$${salt}$${hash.toString('hex')}`;
+}
 
 export interface AuthPayload {
   sub: string;
@@ -20,29 +36,35 @@ interface CustomerRow {
   phone: string;
   email: string | null;
   is_active: boolean;
+  password_hash: string | null;
 }
 
 @Injectable()
 export class AuthService {
-  private readonly adminKey = process.env.ADMIN_KEY ?? 'P@ssw0rd';
-  private readonly authSecret =
-    process.env.AUTH_SECRET ?? 'change-this-auth-secret-in-production';
+  private readonly adminKey = requiredEnv('ADMIN_KEY');
+  private readonly authSecret = requiredEnv('AUTH_SECRET');
   private readonly expiresInSeconds = 60 * 60 * 24 * 7;
 
   constructor(private readonly db: DatabaseService) {}
 
-  async loginUser(phone: string) {
+  async loginUser(phone: string, password: string) {
     const normalizedPhone = phone.replace(/\s|-/g, '');
     const result = await this.db.query<CustomerRow>(
-      `SELECT customer_id, full_name, phone, email, is_active
+      `SELECT customer_id, full_name, phone, email, is_active, password_hash
        FROM customers
        WHERE phone = $1
        LIMIT 1`,
       [normalizedPhone],
     );
     const customer = result.rows[0];
-    if (!customer?.is_active) {
-      throw new UnauthorizedException('เบอร์โทรศัพท์ไม่ถูกต้องหรือบัญชีถูกระงับ');
+    if (
+      !customer?.is_active ||
+      !customer.password_hash ||
+      !(await this.verifyPassword(password, customer.password_hash))
+    ) {
+      throw new UnauthorizedException(
+        'เบอร์โทรศัพท์ไม่ถูกต้องหรือบัญชีถูกระงับ',
+      );
     }
 
     return {
@@ -58,6 +80,19 @@ export class AuthService {
     };
   }
 
+  private async verifyPassword(
+    password: string,
+    stored: string,
+  ): Promise<boolean> {
+    const [algorithm, salt, expectedHex] = stored.split('$');
+    if (algorithm !== 'scrypt' || !salt || !expectedHex) return false;
+    const actual = (await scrypt(password, salt, 64)) as Buffer;
+    const expected = Buffer.from(expectedHex, 'hex');
+    return (
+      expected.length === actual.length && timingSafeEqual(expected, actual)
+    );
+  }
+
   loginAdmin(adminKey: string) {
     if (!this.safeEqual(adminKey, this.adminKey)) {
       throw new UnauthorizedException('admin_key ไม่ถูกต้อง');
@@ -71,10 +106,11 @@ export class AuthService {
   }
 
   verifyToken(token: string): AuthPayload {
-    const [encodedPayload, signature] = token.split('.');
-    if (!encodedPayload || !signature) {
+    const parts = token.split('.');
+    if (parts.length !== 2) {
       throw new UnauthorizedException('access token ไม่ถูกต้อง');
     }
+    const [encodedPayload, signature] = parts;
     const expectedSignature = this.sign(encodedPayload);
     if (!this.safeEqual(signature, expectedSignature)) {
       throw new UnauthorizedException('access token ไม่ถูกต้อง');
@@ -85,8 +121,11 @@ export class AuthService {
         Buffer.from(encodedPayload, 'base64url').toString('utf8'),
       ) as AuthPayload;
       if (
-        !payload.sub ||
+        typeof payload.sub !== 'string' ||
         !['user', 'admin'].includes(payload.role) ||
+        !Number.isInteger(payload.iat) ||
+        !Number.isInteger(payload.exp) ||
+        payload.iat > Math.floor(Date.now() / 1000) + 60 ||
         payload.exp <= Math.floor(Date.now() / 1000)
       ) {
         throw new Error('Invalid or expired payload');

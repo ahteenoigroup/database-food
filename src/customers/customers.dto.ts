@@ -7,21 +7,22 @@ import {
   MaxLength,
   Max,
   Min,
+  MinLength,
 } from 'class-validator';
 export class CreateCustomerDto {
   @IsOptional() @IsString() customer_id?: string;
   @IsString() @MaxLength(150) full_name: string;
   @IsString() @MaxLength(20) phone: string;
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
-  @IsOptional() @IsString() password_hash?: string;
-  @IsOptional() @IsBoolean() is_active?: boolean;
+  @IsString() @MinLength(8) @MaxLength(128) password: string;
 }
 export class UpdateCustomerDto {
   @IsOptional() @IsString() @MaxLength(150) full_name?: string;
   @IsOptional() @IsString() @MaxLength(20) phone?: string;
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
-  @IsOptional() @IsString() password_hash?: string;
-  @IsOptional() @IsBoolean() is_active?: boolean;
+}
+export class SetCustomerPasswordDto {
+  @IsString() @MinLength(8) @MaxLength(128) password: string;
 }
 export class CreateAddressDto {
   @IsString() @MaxLength(16) address_id: string;
