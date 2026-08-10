@@ -36,6 +36,6 @@ export class RidersController {
     return this.crud.update(id, dto);
   }
   @Delete(':id') remove(@Param('id') id: string) {
-    return this.crud.remove(id);
+    return this.crud.deactivate(id, { status: 'offline' });
   }
 }

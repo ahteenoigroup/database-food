@@ -39,8 +39,11 @@ export class CrudService {
     );
   }
   async create<T extends object>(data: T) {
-    const record = data as Record<string, unknown>;
+    const record = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined),
+    );
     const keys = Object.keys(record);
+    if (!keys.length) throw new Error('Cannot create an empty record');
     const placeholders = keys.map((_, i) => `$${i + 1}`);
     try {
       return this.sanitize(
@@ -56,7 +59,9 @@ export class CrudService {
     }
   }
   async update<T extends object>(id: string, data: T) {
-    const record = data as Record<string, unknown>;
+    const record = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined),
+    );
     const keys = Object.keys(record);
     if (!keys.length) return this.find(id);
     const set = keys.map((key, i) => `${key} = $${i + 2}`).join(',');
@@ -91,6 +96,11 @@ export class CrudService {
     } catch (error) {
       throwDatabaseError(error);
     }
+  }
+
+  async deactivate(id: string, changes: Record<string, unknown>) {
+    await this.update(id, changes);
+    return { id, deleted: false, deactivated: true };
   }
 
   private sanitize<T>(row: T): T {

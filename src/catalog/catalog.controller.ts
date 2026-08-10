@@ -45,7 +45,7 @@ export class CatalogController {
   @Roles('admin')
   @Delete('categories/:id')
   deleteCategory(@Param('id') id: string) {
-    return this.service.categories.remove(id);
+    return this.service.categories.deactivate(id, { is_active: false });
   }
 
   @Public()
@@ -88,7 +88,7 @@ export class CatalogController {
   @Roles('admin')
   @Delete('restaurants/:id')
   deleteRestaurant(@Param('id') id: string) {
-    return this.service.restaurants.remove(id);
+    return this.service.restaurants.deactivate(id, { is_active: false });
   }
 
   @Public()
@@ -131,6 +131,6 @@ export class CatalogController {
   @Roles('admin')
   @Delete('menu-items/:id')
   deleteMenu(@Param('id') id: string) {
-    return this.service.menuItems.remove(id);
+    return this.service.menuItems.deactivate(id, { is_available: false });
   }
 }

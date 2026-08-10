@@ -67,7 +67,7 @@ export class CustomersController {
   @Roles('admin')
   @Delete('customers/:id')
   remove(@Param('id') id: string) {
-    return this.customers.remove(id);
+    return this.customers.deactivate(id, { is_active: false });
   }
   @Roles('admin')
   @Patch('customers/:id/password')
