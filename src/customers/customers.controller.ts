@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   ForbiddenException,
+  NotFoundException,
   Req,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -28,7 +29,7 @@ import {
 export class CustomersController {
   private readonly customers: CrudService;
   private readonly addresses: CrudService;
-  constructor(db: DatabaseService) {
+  constructor(private readonly db: DatabaseService) {
     this.customers = new CrudService(db, 'customers', 'customer_id');
     this.addresses = new CrudService(db, 'addresses', 'address_id');
   }
@@ -66,8 +67,21 @@ export class CustomersController {
   }
   @Roles('admin')
   @Delete('customers/:id')
-  remove(@Param('id') id: string) {
-    return this.customers.deactivate(id, { is_active: false });
+  async remove(@Param('id') id: string) {
+    return this.db.transaction(async (client) => {
+      await client.query(
+        `DELETE FROM payments
+         WHERE order_id IN (SELECT order_id FROM orders WHERE customer_id=$1)`,
+        [id],
+      );
+      await client.query('DELETE FROM orders WHERE customer_id=$1', [id]);
+      const result = await client.query(
+        'DELETE FROM customers WHERE customer_id=$1 RETURNING customer_id',
+        [id],
+      );
+      if (!result.rows[0]) throw new NotFoundException('customer not found');
+      return { id, deleted: true, deactivated: false };
+    });
   }
   @Roles('admin')
   @Patch('customers/:id/password')
